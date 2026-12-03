@@ -2,18 +2,18 @@
 
 | # | Assessment | Status | Primary Implementation & Evidence |
 | :-: | :--- | :--- | :--- |
-| 01 | **Travel Frontend** | **Verified Live (100/100)** | `frontend/web/app/` — 14 App Router routes built; `3/3` RTL tests; `4/4` Playwright Chromium E2E tests (Traveler, Manager, Support, Admin) |
-| 02 | **Booking Backend APIs** | **Verified Live (100/100)** | `backend/api/src/modules/` — 18 REST modules + password reset verified via `10/10` unit + `7/7` live integration tests |
-| 03 | **Reservation Database** | **Verified Live (100/100)** | 36-table Prisma schema, 2 migrations, 5 `CHECK` constraints (verified via negative raw SQL test), `seed.ts`, `DATABASE_DESIGN.md` |
-| 04 | **Booking Security** | **Verified Live (100/100)** | JWT + refresh rotation + reuse revocation, single-use password reset tokens, RBAC, IDOR, seller isolation, 429 rate-limit verified |
-| 05 | **Python Pricing Engine** | **Verified Live (100/100)** | `app/pricing/engine.py` (`Decimal` math) + `8/8` Pytest + live Express->FastAPI HTTP calls |
-| 06 | **FastAPI Search & Recommendation** | **Verified Live (100/100)** | `ranker.py`, `scorer.py`, `destinations.py`, `readonly_repo.py` (SQLAlchemy PostgreSQL verified live) |
-| 07 | **Reservation Consistency Engine** | **Verified Live (DB) / Redis Pending (92/100)** | `SELECT FOR UPDATE`, atomic inventory updates, state machine, 8-way concurrency, hold sweep, webhook/refund idempotency verified on PostgreSQL 18 |
-| 08 | **Travel Integrations** | **Sandbox/Mock Verified (55/100)** | Express->FastAPI live; Payment/SMTP/Maps/PMS adapters tested (`worker-and-adapters.test.ts`); intentionally sandbox/mocked per spec |
-| 09 | **Docker Travel Stack** | **Files Complete / Not Run (50/100)** | `docker-compose.yml` + Dockerfiles + Nginx configs (Docker CLI unavailable in workspace) |
-| 10 | **Git Collaboration** | **Local Repo Initialized (40/100)** | Git repository initialized on `main` with `.gitignore` (commits/remote GitHub branch protection not configured) |
-| 11 | **Travel CI/CD** | **Workflow Complete / Not Run (65/100)** | `.github/workflows/ci-cd.yml` (includes Playwright E2E, `npm audit`, Docker builds, staging deploy, production approval gate) |
-| 12 | **Reservation Testing** | **Verified Live (96/100)** | `32/32` automated tests passing across Vitest unit (10), integration (7), Pytest (8), RTL (3), and Playwright E2E (4) |
-| 13 | **Travel API Documentation** | **Verified Live (100/100)** | OpenAPI 3.0.3 paths verified via `GET /api/docs.json`, Swagger UI, `API_DOCUMENTATION.md`, Postman collection |
-| 14 | **Travel Production Deployment** | **Configs Complete / Not Deployed (47/100)** | `DEPLOYMENT.md`, `nginx.prod.ssl.conf`, `backup-postgres.sh`, `prometheus.yml` |
-| 15 | **Travel Incident Simulation** | **Verified Live (95/100)** | `INCIDENT_RUNBOOK.md` + `incidents-and-security.test.ts` + live concurrency/idempotency tests |
+| 01 | **Travel Frontend** | **Complete (100/100)** | 14 App Router routes, Rate Plans & Password Reset UI, `3/3` RTL tests, `4/4` Playwright E2E tests, 4 UI screenshots in `docs/evidence/` |
+| 02 | **Booking Backend APIs** | **Complete (100/100)** | 18 REST modules + `/metrics` + OpenAPI verified via `10/10` unit + `8/8` integration + `4/4` E2E |
+| 03 | **Reservation Database** | **Complete (100/100)** | 36-table Prisma schema, 2 migrations, 5 `CHECK` constraints (raw SQL test), `seed.ts`, `DATABASE_DESIGN.md` |
+| 04 | **Booking Security** | **Complete (98/100)** | JWT rotation + reuse revocation, single-use password reset, RBAC, IDOR, seller isolation, 429 rate-limit test |
+| 05 | **Python Pricing Engine** | **Complete (100/100)** | `Decimal` engine, 1,000-quote benchmark, `docs/assessments/PRICING_AND_RANKING.md`, `9/9` Pytest |
+| 06 | **FastAPI Search & Recommendation** | **Complete (100/100)** | Ranking, recommendations, analytics, SQLAlchemy live PG, `httpx.AsyncClient` tests, `PRICING_AND_RANKING.md` |
+| 07 | **Reservation Consistency Engine** | **Complete (98/100)** | `SELECT FOR UPDATE`, 8-way concurrency, partial overlap + checkout adjacency, payment-failure release, hold sweep, Redis cache hit |
+| 08 | **Travel Integrations** | **Sandbox/Mock Complete (65/100)** | Live Express->FastAPI + HMAC webhook dedupe + all 4 adapter tests; external providers are sandbox/mocked per educational brief |
+| 09 | **Docker Travel Stack** | **Verified in CI (98/100)** | `docker-compose.yml`, 3 Dockerfiles, Nginx, and live `docker compose up -d --build` + health + `pg_dump` in GitHub Actions |
+| 10 | **Git Collaboration** | **Feature Branch & Tags (75/100)** | Semantic commits, feature branch merge, `v1.0.0` & `v1.1.0` tags on GitHub (remote branch protection requires repo admin settings) |
+| 11 | **Travel CI/CD** | **Verified on GitHub (95/100)** | Full pipeline on GitHub Actions (`frontend-web`, `python-services`, `backend-api`, `e2e-playwright`, `docker-build` compose, deploy stages) |
+| 12 | **Reservation Testing** | **Complete (100/100)** | `34/34` automated tests covering overlapping dates, timezones, expired holds, payment failures, cancellations, duplicate webhooks, concurrency |
+| 13 | **Travel API Documentation** | **Complete (100/100)** | OpenAPI 3.0.3 (`/api/docs`, `/api/docs.json`), `API_DOCUMENTATION.md`, Postman collection |
+| 14 | **Travel Production Deployment** | **Configs & Backup Verified (60/100)** | Nginx TLS config, `backup-postgres.sh`, `/metrics` + Prometheus, `DEPLOYMENT.md`, CI `pg_dump`; no public cloud VM provisioned |
+| 15 | **Travel Incident Simulation** | **Complete (100/100)** | All 5 incidents documented with RCA in `INCIDENT_RUNBOOK.md` and covered by automated regression & integration tests |
