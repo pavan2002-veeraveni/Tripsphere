@@ -16,6 +16,9 @@ test.describe('TripSphere End-to-End Multi-Role Browser Journeys', () => {
 
     await page.goto('/search?destination=tokyo');
     await expect(page.getByText('Shinjuku Horizon Grand Hotel')).toBeVisible({ timeout: 15000 });
+    if (process.env.CAPTURE_EVIDENCE === '1') {
+      await page.screenshot({ path: '../../docs/evidence/search-results.png', fullPage: true });
+    }
 
     await page.getByText('Shinjuku Horizon Grand Hotel').first().click();
     await page.waitForURL('**/properties/**');
@@ -32,6 +35,9 @@ test.describe('TripSphere End-to-End Multi-Role Browser Journeys', () => {
     await expect(page.getByRole('heading', { name: 'Shinjuku Horizon Grand Hotel' }).first()).toBeVisible({ timeout: 15000 });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Shinjuku Horizon Grand Hotel' }).first()).toBeVisible({ timeout: 15000 });
+    if (process.env.CAPTURE_EVIDENCE === '1') {
+      await page.screenshot({ path: '../../docs/evidence/traveler-dashboard.png', fullPage: true });
+    }
 
     await page.getByRole('button', { name: 'Cancel' }).first().click();
     await expect(page.getByText(/Refund SUCCEEDED/i)).toBeVisible({ timeout: 15000 });
@@ -50,6 +56,9 @@ test.describe('TripSphere End-to-End Multi-Role Browser Journeys', () => {
     await expect(page.getByText('Room Inventory & Rate Override Calendar')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Rate Plans & Seasonal Pricing')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('span', { hasText: 'Shinjuku Horizon Grand Hotel' }).first()).toBeVisible({ timeout: 15000 });
+    if (process.env.CAPTURE_EVIDENCE === '1') {
+      await page.screenshot({ path: '../../docs/evidence/manager-portal.png', fullPage: true });
+    }
   });
 
   test('booking support signs in, searches reservations, and inspects status history', async ({ page }) => {
@@ -76,5 +85,8 @@ test.describe('TripSphere End-to-End Multi-Role Browser Journeys', () => {
     await expect(page.getByText('Service & Integration Health')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Recent Payment Records')).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('System Configurations & Job Failures')).toBeVisible({ timeout: 15000 });
+    if (process.env.CAPTURE_EVIDENCE === '1') {
+      await page.screenshot({ path: '../../docs/evidence/admin-console.png', fullPage: true });
+    }
   });
 });

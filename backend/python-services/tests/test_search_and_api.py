@@ -1,3 +1,5 @@
+import httpx
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.core.config import settings
@@ -81,3 +83,19 @@ def test_recommendations_and_destination_analytics():
     )
     assert an_res.status_code == 200
     assert an_res.json()["seasonalityBand"] == "PEAK"
+
+
+@pytest.mark.asyncio
+async def test_httpx_async_client_metrics_and_pricing_error_handling():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        metrics_res = await ac.get("/metrics")
+        assert metrics_res.status_code == 200
+        assert "tripsphere_python_up 1" in metrics_res.text
+
+        invalid_res = await ac.post(
+            "/internal/v1/pricing/quote",
+            headers=AUTH_HEADER,
+            json={"basePrice": "100.00", "roomsCount": 0, "nights": []},
+        )
+        assert invalid_res.status_code == 422

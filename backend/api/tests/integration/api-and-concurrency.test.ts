@@ -7,6 +7,8 @@ import { prisma } from '../../src/config/database';
 import { hmacSha256 } from '../../src/utils/crypto';
 import { env } from '../../src/config/env';
 import { expireOverdueHoldsBatch } from '../../src/modules/holds/holds.service';
+import { connectRedis, closeRedis, isRedisAvailable } from '../../src/config/redis';
+import { hoursUntilCheckIn } from '../../src/utils/dates';
 
 const app = createApp();
 let dbReady = false;
@@ -478,6 +480,142 @@ describe('TripSphere End-to-End Integration, Security, Isolation & Concurrency S
       const pyJson = (await pyPortfolio.json()) as { source: string; activeProperties: number };
       expect(pyJson.source).toBe('sqlalchemy-postgresql');
       expect(pyJson.activeProperties).toBeGreaterThanOrEqual(4);
+    }
+
+    // 7. Prometheus /metrics endpoint returns live gauges & counters
+    const metricsRes = await request(app).get('/metrics');
+    expect(metricsRes.status).toBe(200);
+    expect(metricsRes.text).toContain('tripsphere_postgres_up 1');
+  });
+
+  it('validates partial overlapping date ranges, checkout-date adjacency, timezone boundaries, and payment-failure hold release', async () => {
+    if (!dbReady) return;
+
+    const t1Login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'traveler@tripsphere.dev', password: 'Traveler@123!' });
+    const token1 = t1Login.body.data.tokens.accessToken;
+
+    const propsRes = await request(app).get('/api/v1/properties?destination=bali');
+    const prop = propsRes.body.data[0];
+    const detailRes = await request(app).get(`/api/v1/properties/${prop.id}`);
+    // Two-Bedroom River Residence has totalRooms = 3
+    const riverRoom = detailRes.body.data.roomTypes.find((r: { code: string }) => r.code === 'RIVER-TWO-BR');
+    const ratePlan = riverRoom.ratePlans[0];
+
+    const d1 = new Date(Date.now() + 25 * 86400000).toISOString().slice(0, 10);
+    const d2 = new Date(Date.now() + 27 * 86400000).toISOString().slice(0, 10);
+    const d3 = new Date(Date.now() + 28 * 86400000).toISOString().slice(0, 10);
+    const d4 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+
+    // 1. Hold all 3 units for [d1, d3)
+    const holdAll = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        propertyId: prop.id,
+        roomTypeId: riverRoom.id,
+        ratePlanId: ratePlan.id,
+        checkInDate: d1,
+        checkOutDate: d3,
+        roomsCount: 3,
+        guestsCount: 4,
+      });
+    expect(holdAll.status).toBe(201);
+
+    // 2. Overlapping range [d2, d4) must fail with 409 (overlaps night d2)
+    const overlapFail = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        propertyId: prop.id,
+        roomTypeId: riverRoom.id,
+        ratePlanId: ratePlan.id,
+        checkInDate: d2,
+        checkOutDate: d4,
+        roomsCount: 1,
+        guestsCount: 2,
+      });
+    expect(overlapFail.status).toBe(409);
+
+    // 3. Adjacent non-overlapping checkout boundary [d3, d4) must SUCCEED
+    const adjacentOk = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        propertyId: prop.id,
+        roomTypeId: riverRoom.id,
+        ratePlanId: ratePlan.id,
+        checkInDate: d3,
+        checkOutDate: d4,
+        roomsCount: 1,
+        guestsCount: 2,
+      });
+    expect(adjacentOk.status).toBe(201);
+
+    // Release holdAll so we can test payment-failure release cleanly
+    await request(app)
+      .delete(`/api/v1/holds/${holdAll.body.data.hold.id}`)
+      .set('Authorization', `Bearer ${token1}`);
+
+    // 4. Payment failure releases held_units back to 0 so inventory can be re-booked
+    const resFromAdj = await request(app)
+      .post('/api/v1/reservations')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        holdId: adjacentOk.body.data.hold.id,
+        primaryGuest: { firstName: 'Elena', lastName: 'Vance', email: 'traveler@tripsphere.dev' },
+      });
+    expect(resFromAdj.status).toBe(201);
+
+    const intentRes = await request(app)
+      .post('/api/v1/payments/intents')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({ reservationId: resFromAdj.body.data.id });
+    expect(intentRes.status).toBe(201);
+
+    const failPay = await request(app)
+      .post(`/api/v1/payments/${intentRes.body.data.payment.id}/verify`)
+      .set('Authorization', `Bearer ${token1}`)
+      .send({ simulateOutcome: 'FAILED' });
+    expect(failPay.status).toBe(200);
+    expect(failPay.body.data.payment.status).toBe('FAILED');
+    expect(failPay.body.data.reservation.status).toBe('PAYMENT_FAILED');
+
+    // All 3 units must now be free again for [d3, d4)
+    const rebookAfterFail = await request(app)
+      .post('/api/v1/holds')
+      .set('Authorization', `Bearer ${token1}`)
+      .send({
+        propertyId: prop.id,
+        roomTypeId: riverRoom.id,
+        ratePlanId: ratePlan.id,
+        checkInDate: d3,
+        checkOutDate: d4,
+        roomsCount: 3,
+        guestsCount: 4,
+      });
+    expect(rebookAfterFail.status).toBe(201);
+    await request(app)
+      .delete(`/api/v1/holds/${rebookAfterFail.body.data.hold.id}`)
+      .set('Authorization', `Bearer ${token1}`);
+
+    // 5. Timezone boundary check (Asia/Tokyo is 14 hours ahead of America/New_York)
+    const targetDate = new Date(Date.now() + 3 * 86400000);
+    const refNow = new Date();
+    const hrsTokyo = hoursUntilCheckIn(targetDate, '15:00', 'Asia/Tokyo', refNow);
+    const hrsNewYork = hoursUntilCheckIn(targetDate, '15:00', 'America/New_York', refNow);
+    expect(hrsNewYork - hrsTokyo).toBeCloseTo(14, 0);
+
+    // 6. Redis cache hit & invalidation when Redis is available (e.g., GitHub Actions)
+    const redisConnected = await connectRedis();
+    if (redisConnected && isRedisAvailable()) {
+      const readyWithRedis = await request(app).get('/ready');
+      expect(readyWithRedis.body.dependencies.redis).toBe('up');
+      await request(app).get('/api/v1/properties?destination=tokyo');
+      const cachedRes = await request(app).get('/api/v1/properties?destination=tokyo');
+      expect(cachedRes.headers['x-cache']).toBe('HIT');
+      await closeRedis();
     }
   });
 });

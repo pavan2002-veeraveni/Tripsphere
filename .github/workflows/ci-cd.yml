@@ -148,11 +148,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Docker Images
+      - name: Build Docker Images & Verify Full Docker Compose Stack + Nginx + Redis + Backup
         run: |
-          docker build -t tripsphere-api:ci ./backend/api
-          docker build -t tripsphere-python:ci ./backend/python-services
-          docker build -t tripsphere-web:ci ./frontend/web
+          cp .env.example .env
+          docker compose up -d --build
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost/health >/dev/null && curl -sf http://localhost:4000/ready | grep -q '"redis":"up"' && curl -sf http://localhost:8000/metrics >/dev/null; then
+              echo "Full Docker Compose stack healthy via Nginx, Express, FastAPI, Postgres & Redis"
+              break
+            fi
+            sleep 2
+          done
+          docker compose exec -T express-api npx prisma db seed
+          curl -sf http://localhost/api/v1/properties?destination=tokyo | grep -q "Shinjuku"
+          curl -sf http://localhost:4000/metrics | grep -q "tripsphere_postgres_up 1"
+          curl -sf http://localhost:4000/metrics | grep -q "tripsphere_redis_up 1"
+          docker compose exec -T postgres pg_dump -U tripsphere -d tripsphere -Fc > /tmp/tripsphere_ci.dump
+          ls -lh /tmp/tripsphere_ci.dump
+          docker compose down -v
 
   deploy-staging:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
