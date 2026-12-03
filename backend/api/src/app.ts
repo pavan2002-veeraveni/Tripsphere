@@ -79,6 +79,16 @@ export function createApp() {
     );
   }
 
+  let totalHttpRequests = 0;
+  let totalHttpErrors = 0;
+  app.use((_req: Request, res: Response, next) => {
+    totalHttpRequests += 1;
+    res.on('finish', () => {
+      if (res.statusCode >= 500) totalHttpErrors += 1;
+    });
+    next();
+  });
+
   // Health and readiness probes
   app.get('/health', (_req: Request, res: Response) => {
     res.json({
@@ -99,6 +109,33 @@ export function createApp() {
         redis: redisReady ? 'up' : 'degraded',
       },
     });
+  });
+
+  app.get('/metrics', async (_req: Request, res: Response) => {
+    const [dbReady, redisReady] = await Promise.all([checkDatabaseHealth(), checkRedisHealth()]);
+    const mem = process.memoryUsage();
+    const lines = [
+      '# HELP tripsphere_http_requests_total Total HTTP requests handled by Express API',
+      '# TYPE tripsphere_http_requests_total counter',
+      `tripsphere_http_requests_total ${totalHttpRequests}`,
+      '# HELP tripsphere_http_errors_total Total 5xx responses returned by Express API',
+      '# TYPE tripsphere_http_errors_total counter',
+      `tripsphere_http_errors_total ${totalHttpErrors}`,
+      '# HELP tripsphere_process_uptime_seconds Express API process uptime in seconds',
+      '# TYPE tripsphere_process_uptime_seconds gauge',
+      `tripsphere_process_uptime_seconds ${Math.floor(process.uptime())}`,
+      '# HELP tripsphere_process_resident_memory_bytes Resident set size in bytes',
+      '# TYPE tripsphere_process_resident_memory_bytes gauge',
+      `tripsphere_process_resident_memory_bytes ${mem.rss}`,
+      '# HELP tripsphere_postgres_up PostgreSQL connectivity status (1=up, 0=down)',
+      '# TYPE tripsphere_postgres_up gauge',
+      `tripsphere_postgres_up ${dbReady ? 1 : 0}`,
+      '# HELP tripsphere_redis_up Redis connectivity status (1=up, 0=down)',
+      '# TYPE tripsphere_redis_up gauge',
+      `tripsphere_redis_up ${redisReady ? 1 : 0}`,
+    ];
+    res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+    res.send(`${lines.join('\n')}\n`);
   });
 
   // OpenAPI / Swagger Docs
