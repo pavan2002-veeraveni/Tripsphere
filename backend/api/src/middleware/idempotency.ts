@@ -64,7 +64,11 @@ export function idempotencyMiddleware(scopePrefix: string) {
                 responseBody: body as Prisma.InputJsonValue,
               },
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+              originalJson(body);
+            });
+          return res;
         }
         return originalJson(body);
       }) as Response['json'];

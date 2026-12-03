@@ -40,16 +40,23 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: backend/api/package-lock.json
-      - name: Install, Migrate, Seed & Test Express API
+      - name: Install Express API Dependencies
+        working-directory: backend/api
+        run: npm ci
+      - name: Generate Prisma Client, Migrate & Seed Database
         working-directory: backend/api
         run: |
-          npm ci
           npx prisma generate
           npx prisma migrate deploy
           npx prisma db seed
+      - name: Lint & Build Express API
+        working-directory: backend/api
+        run: |
           npm run lint
           npm run build
-          npm test
+      - name: Run Express API Unit & Integration Tests
+        working-directory: backend/api
+        run: npm test
       - name: Security Audit (Production Dependencies)
         working-directory: backend/api
         run: npm audit --omit=dev --audit-level=critical
