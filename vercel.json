@@ -1,0 +1,66 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/v1",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/api/v1/(.*)",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/api/docs",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/api/docs/(.*)",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/api/docs.json",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/health",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/ready",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/metrics",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "web" }
+    }
+  ],
+  "services": {
+    "web": {
+      "root": "frontend/web",
+      "framework": "nextjs"
+    },
+    "api": {
+      "root": "backend/api",
+      "framework": "express",
+      "entrypoint": "src/server.ts",
+      "buildCommand": "npm run prisma:generate",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "pricing",
+          "format": "url",
+          "env": "PYTHON_SERVICE_URL"
+        }
+      ]
+    },
+    "pricing": {
+      "root": "backend/python-services",
+      "framework": "fastapi",
+      "entrypoint": "app/main.py"
+    }
+  }
+}

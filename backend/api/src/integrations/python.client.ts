@@ -56,8 +56,9 @@ export interface CancellationFeeResponse {
 async function callPython<TReq, TRes>(path: string, body: TReq): Promise<TRes | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), env.PYTHON_SERVICE_TIMEOUT_MS);
+  const baseUrl = env.PYTHON_SERVICE_URL.replace(/\/$/, '');
   try {
-    const res = await fetch(`${env.PYTHON_SERVICE_URL}${path}`, {
+    const res = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -192,8 +193,9 @@ export class PythonServiceClient {
   async healthCheck(): Promise<boolean> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2000);
+    const baseUrl = env.PYTHON_SERVICE_URL.replace(/\/$/, '');
     try {
-      const res = await fetch(`${env.PYTHON_SERVICE_URL}/health`, { signal: controller.signal });
+      const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
       return res.ok;
     } catch {
       return false;

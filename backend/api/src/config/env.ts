@@ -42,7 +42,20 @@ if (!parsed.success) {
   throw new Error('Environment validation failed');
 }
 
+const vercelOrigins = [
+  process.env.VERCEL_URL,
+  process.env.VERCEL_BRANCH_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+]
+  .filter((value): value is string => Boolean(value))
+  .map((host) => `https://${host.replace(/^https?:\/\//, '')}`);
+
 export const env = {
   ...parsed.data,
-  corsOriginsList: parsed.data.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean),
+  corsOriginsList: Array.from(
+    new Set([
+      ...parsed.data.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean),
+      ...vercelOrigins,
+    ])
+  ),
 };

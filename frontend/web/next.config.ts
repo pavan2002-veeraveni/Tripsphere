@@ -3,9 +3,10 @@ import fs from 'fs';
 import path from 'path';
 
 const isMonorepoRootPresent = fs.existsSync(path.join(__dirname, '../../backend'));
+const isVercel = Boolean(process.env.VERCEL);
 
 const nextConfig: NextConfig = {
-  output: 'standalone',
+  ...(isVercel ? {} : { output: 'standalone' }),
   outputFileTracingRoot: isMonorepoRootPresent ? path.join(__dirname, '../..') : __dirname,
   images: {
     remotePatterns: [

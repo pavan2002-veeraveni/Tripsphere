@@ -20,6 +20,8 @@ coverage/
 .env
 .env.local
 .env.*.local
+.env.vercel*
+.vercel/
 *.pem
 *.key
 *.crt
@@ -39,3 +41,6 @@ playwright/.cache/
 # IDE
 .idea/
 *.swp
+
+.vercel
+.env*

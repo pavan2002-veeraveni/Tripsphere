@@ -1,3 +1,4 @@
+import express from 'express';
 import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
@@ -5,11 +6,16 @@ import { prisma } from './config/database';
 import { connectRedis, closeRedis } from './config/redis';
 import { closeQueues } from './queues/queue.service';
 
+// Retain runtime import for serverless framework auto-detection
+void express;
+
+const app = createApp();
+export default app;
+
 async function bootstrap() {
   await prisma.$connect();
   await connectRedis();
 
-  const app = createApp();
   const server = app.listen(env.API_PORT, () => {
     logger.info(
       { port: env.API_PORT, prefix: env.API_PREFIX },
@@ -33,7 +39,9 @@ async function bootstrap() {
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
-bootstrap().catch((err) => {
-  logger.fatal({ err }, 'Failed to start TripSphere API');
-  process.exit(1);
-});
+if (!process.env.VERCEL && !process.env.VERCEL_ENV) {
+  bootstrap().catch((err) => {
+    logger.fatal({ err }, 'Failed to start TripSphere API');
+    process.exit(1);
+  });
+}
