@@ -1,0 +1,120 @@
+{
+  "info": {
+    "name": "TripSphere API v1",
+    "_postman_id": "a7b6c5d4-1111-4444-8888-000000000001",
+    "description": "Complete TripSphere Travel Search, Hotel Inventory & Reservation Platform API Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "propertyId", "value": "" },
+    { "key": "holdId", "value": "" },
+    { "key": "reservationId", "value": "" },
+    { "key": "paymentId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"traveler@tripsphere.dev\",\n  \"password\": \"Traveler@123!\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Properties - Search Tokyo",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/properties?destination=tokyo&sortBy=recommended"
+      }
+    },
+    {
+      "name": "Availability - Quote",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/availability?propertyId={{propertyId}}&checkInDate=2026-12-15&checkOutDate=2026-12-18&roomsCount=1&guestsCount=2"
+      }
+    },
+    {
+      "name": "Holds - Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+          { "key": "Idempotency-Key", "value": "pm-hold-001" }
+        ],
+        "url": "{{baseUrl}}/holds",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"propertyId\": \"{{propertyId}}\",\n  \"roomTypeId\": \"<roomTypeId>\",\n  \"ratePlanId\": \"<ratePlanId>\",\n  \"checkInDate\": \"2026-12-15\",\n  \"checkOutDate\": \"2026-12-18\",\n  \"roomsCount\": 1,\n  \"guestsCount\": 2\n}"
+        }
+      }
+    },
+    {
+      "name": "Reservations - Create From Hold",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/reservations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"holdId\": \"{{holdId}}\",\n  \"primaryGuest\": {\n    \"firstName\": \"Elena\",\n    \"lastName\": \"Vance\",\n    \"email\": \"traveler@tripsphere.dev\"\n  }\n}"
+        }
+      }
+    },
+    {
+      "name": "Payments - Create Intent",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/payments/intents",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reservationId\": \"{{reservationId}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Payments - Verify Sandbox",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/payments/{{paymentId}}/verify",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"simulateOutcome\": \"SUCCEEDED\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Reservations - Cancel & Refund",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": "{{baseUrl}}/reservations/{{reservationId}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Change of travel plans\"\n}"
+        }
+      }
+    }
+  ]
+}

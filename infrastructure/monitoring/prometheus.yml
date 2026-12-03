@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: tripsphere-api
+    metrics_path: /health
+    static_configs:
+      - targets: ['express-api:4000']
+
+  - job_name: tripsphere-python
+    metrics_path: /health
+    static_configs:
+      - targets: ['fastapi-service:8000']

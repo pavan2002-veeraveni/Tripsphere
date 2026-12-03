@@ -1,0 +1,175 @@
+name: TripSphere CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  backend-api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tripsphere
+          POSTGRES_PASSWORD: tripsphere_ci_password
+          POSTGRES_DB: tripsphere
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql://tripsphere:tripsphere_ci_password@localhost:5432/tripsphere?schema=public
+      REDIS_URL: redis://localhost:6379
+      JWT_ACCESS_SECRET: ci_access_secret_minimum_32_characters_long
+      JWT_REFRESH_SECRET: ci_refresh_secret_minimum_32_characters_long
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/api/package-lock.json
+      - name: Install, Migrate, Seed & Test Express API
+        working-directory: backend/api
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+          npm run lint
+          npm run build
+          npm test
+      - name: Security Audit (Production Dependencies)
+        working-directory: backend/api
+        run: npm audit --omit=dev --audit-level=critical
+
+  python-services:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install & Test FastAPI Service
+        working-directory: backend/python-services
+        run: |
+          pip install -r requirements.txt
+          pytest -v
+
+  frontend-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/web/package-lock.json
+      - name: Install, Lint, Test & Build Next.js
+        working-directory: frontend/web
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
+  e2e-playwright:
+    needs: [backend-api, python-services, frontend-web]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tripsphere
+          POSTGRES_PASSWORD: tripsphere_ci_password
+          POSTGRES_DB: tripsphere
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql://tripsphere:tripsphere_ci_password@localhost:5432/tripsphere?schema=public
+      DATABASE_READONLY_URL: postgresql://tripsphere:tripsphere_ci_password@localhost:5432/tripsphere
+      REDIS_URL: redis://localhost:6379
+      PYTHON_SERVICE_URL: http://127.0.0.1:8000
+      PYTHON_SERVICE_TOKEN: ci_service_token
+      JWT_ACCESS_SECRET: ci_access_secret_minimum_32_characters_long
+      JWT_REFRESH_SECRET: ci_refresh_secret_minimum_32_characters_long
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare Services & Playwright
+        run: |
+          cd backend/python-services && pip install -r requirements.txt
+          cd ../api && npm ci && npx prisma generate && npx prisma migrate deploy && npx prisma db seed && npm run build
+          cd ../../frontend/web && npm ci && npx playwright install --with-deps chromium && npm run build
+          cp -r .next/static .next/standalone/frontend/web/.next/static
+          if [ -d public ]; then cp -r public .next/standalone/frontend/web/public; fi
+      - name: Start Services & Run Playwright E2E
+        run: |
+          (cd backend/python-services && uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+          (cd backend/api && node dist/server.js) &
+          (cd frontend/web && PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/frontend/web/server.js) &
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8000/health >/dev/null && curl -sf http://127.0.0.1:4000/health >/dev/null && curl -sf http://127.0.0.1:3000/ >/dev/null; then
+              echo "All services healthy"
+              break
+            fi
+            sleep 1
+          done
+          cd frontend/web && PLAYWRIGHT_BASE_URL=http://localhost:3000 npx playwright test --reporter=list
+
+  docker-build:
+    needs: [e2e-playwright]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker Images
+        run: |
+          docker build -t tripsphere-api:ci ./backend/api
+          docker build -t tripsphere-python:ci ./backend/python-services
+          docker build -t tripsphere-web:ci ./frontend/web
+
+  deploy-staging:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [docker-build]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - name: Staging Deployment Hook
+        run: echo "Deploy validated TripSphere stack to staging environment"
+
+  deploy-production:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production Release Gate (Requires Environment Approval)
+        run: echo "Deploy approved TripSphere release to production environment"
